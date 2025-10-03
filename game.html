@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nose Catch Game</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik&display=swap" rel="stylesheet">
+    <style>
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(-45deg, #a0d8ff, #b5f3ff, #d0eaff, #a0d8ff);
+            background-size: 400% 400%;
+            animation: gradientMove 10s ease infinite;
+            height: 100%;
+            width: 100%;
+            font-family: 'Rubik', sans-serif;
+        }
+
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #startBtn,
+        #scoreText {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2;
+            background: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 18px;
+            cursor: pointer;
+            border-radius: 10px;
+        }
+
+        #startBtn {
+            bottom: 30%;
+            background: #fff;
+            border: 2px solid #000;
+            padding: 15px 30px;
+            font-size: 18px;
+            border-radius: 15px;
+            box-shadow: 0 4px #999;
+            transition: all 0.2s ease;
+        }
+
+        #startBtn:hover {
+            background: #e0e0e0;
+            transform: translateX(-50%) scale(1.05);
+        }
+
+
+
+        #scoreText {
+            top: 80px;
+            font-weight: bold;
+            display: none;
+        }
+
+        .welcome-container {
+            position: absolute;
+            top: 30%;
+            width: 100%;
+            text-align: center;
+            z-index: 2;
+        }
+
+        .textWelcome {
+            font-size: 30px;
+            margin: 5px 0;
+            font-family: 'Press Start 2P', cursive;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.2);
+        }
+
+        #difficultySelect {
+            position: absolute;
+            bottom: 120px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2;
+            padding: 10px 20px;
+            font-size: 16px;
+            font-family: 'Rubik', sans-serif;
+            border-top-left-radius: 10px;
+            border-top-right-radius: 10px;
+            border-bottom-left-radius: 0;
+            border-bottom-right-radius: 0;
+            border: 2px solid #333;
+            background-color: #ffffff;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        #difficultySelect:hover,
+        #difficultySelect:focus {
+            background-color: #f0f0f0;
+            border-color: #000;
+            transform: translateX(-50%) scale(1.05);
+        }
+
+
+
+        @keyframes gradientMove {
+            0% {
+                background-position: 0% 50%;
+            }
+
+            50% {
+                background-position: 100% 50%;
+            }
+
+            100% {
+                background-position: 0% 50%;
+            }
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .textWelcome {
+            animation: fadeInUp 1s ease-in-out;
+        }
+
+        #timerDisplay,
+        #scoreDisplay {
+            position: absolute;
+            z-index: 3;
+            background-color: rgba(255, 255, 255, 0.85);
+            padding: 8px 16px;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: bold;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            display: none;
+        }
+
+        #timerDisplay {
+            top: 20px;
+            left: 20px;
+        }
+
+        #scoreDisplay {
+            top: 20px;
+            right: 20px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+    <div class="welcome-container" id="welcomeContainer">
+        <div class="textWelcome">Bun venit la jocul</div>
+        <div class="textWelcome">Itotem</div>
+    </div>
+    <button id="startBtn">Start Game</button>
+    <select id="difficultySelect">
+        <option value="easy">Ușor</option>
+        <option value="medium" selected>Mediu</option>
+        <option value="hard">Greu</option>
+    </select>
+
+    <div id="timerDisplay">🕒 0.0s</div>
+    <div id="scoreDisplay">⭐ Scor: 0</div>
+
+
+    <div id="scoreText">Scor: 0</div>
+
+    <video class="input_video" style="display:none;"></video>
+
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const startBtn = document.getElementById('startBtn');
+        const scoreText = document.getElementById('scoreText');
+        const videoElement = document.getElementsByClassName('input_video')[0];
+
+        const faceMesh = new FaceMesh({
+            locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+        });
+
+        faceMesh.setOptions({
+            maxNumFaces: 1,
+            refineLandmarks: true,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        let camera = null;
+        let nosePos = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+        let smoothNose = { ...nosePos };
+        let objects = [];
+        let score = 0;
+        let gameRunning = false;
+        let startTime = 0;
+        let totalGenerated = 0;
+        let missed = 0;
+        let difficulty = "easy";
+
+        const difficultySettings = {
+            easy: {
+                objectCount: 5,
+                speedCoef: 1,
+                winScore: 20,
+                maxGenerated: 40,
+            },
+            medium: {
+                objectCount: 7,
+                speedCoef: 1.5,
+                winScore: 25,
+                maxGenerated: 45,
+            },
+            hard: {
+                objectCount: 9,
+                speedCoef: 2,
+                winScore: 30,
+                maxGenerated: 65,
+            }
+        };
+
+        let settings = difficultySettings["easy"];
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // Salvam coordonatele bulinelor atunci cand facem resize paginii
+        window.addEventListener('resize', () => {
+            const oldWidth = canvas.width;
+            const oldHeight = canvas.height;
+
+            // Scalează pozițiile obiectelor în funcție de noul raport
+            const scaleX = window.innerWidth / oldWidth;
+            const scaleY = window.innerHeight / oldHeight;
+
+            objects.forEach(obj => {
+                obj.x *= scaleX;
+                obj.y *= scaleY;
+            });
+
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        class FallingObject {
+            constructor(settings) {
+                this.settings = settings;
+                this.reset();
+            }
+            reset() {
+                if (totalGenerated >= settings.maxGenerated) {
+                    //return;
+                    endGame();
+                }
+                const halfWidth = canvas.width / 2;
+                const spread = canvas.width * 0.15;
+                this.x = halfWidth - spread + Math.random() * (spread * 2); //pozitia aleatoare in zona de centru
+                this.y = -20;
+                this.speed = Math.random() * this.settings.speedCoef + this.settings.speedCoef;
+                this.radius = 15;
+                totalGenerated++;
+            }
+
+
+
+            update() {
+                this.y += this.speed;
+                if (this.y > canvas.height + this.radius) {
+                    missed++;
+                    this.reset();
+                }
+            }
+
+            draw() {
+                ctx.fillStyle = 'green';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, 2 * Math.PI);
+                ctx.fill();
+            }
+            checkCollision(cx, cy) {
+                const dx = this.x - cx;
+                const dy = this.y - cy;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                return dist < this.radius + 20;
+            }
+        }
+
+        function drawCursor(x, y) {
+            ctx.fillStyle = 'red';
+            ctx.beginPath();
+            ctx.arc(x, y, 20, 0, 2 * Math.PI);
+            ctx.fill();
+        }
+
+        function drawBackground() {
+            const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            grad.addColorStop(0, '#a0d8ff');
+            grad.addColorStop(1, '#ffffff');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function gameLoop() {
+            if (!gameRunning) return;
+            console.log(`Timp: ${((Date.now() - startTime) / 1000).toFixed(1)}s | Scor: ${score} | Ratate: ${missed} | Total generate: ${totalGenerated}`);
+
+
+            const elapsed = (Date.now() - startTime) / 1000;
+            document.getElementById("timerDisplay").innerText = `🕒 ${elapsed.toFixed(1)}s`;
+            if (elapsed >= 25 || score >= settings.winScore + 5 || totalGenerated >= settings.maxGenerated) {
+                endGame();
+                return;
+            }
+
+
+            // mirror canvas context
+            ctx.save();
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1);
+
+            drawBackground();
+
+            objects.forEach(obj => {
+                obj.update();
+                obj.draw();
+
+                if (obj.checkCollision(smoothNose.x, smoothNose.y)) {
+                    score++;
+                    document.getElementById("scoreDisplay").innerText = `⭐ Scor: ${score}`;
+                    obj.reset();
+                }
+            });
+
+            // Verifică dacă nu mai există obiecte active
+            // const activeObjects = objects.some(obj => obj.y <= canvas.height + obj.radius);
+            // if (totalGenerated >= maxObjects && !activeObjects) {
+            //     endGame();
+            //     return;
+            // }
+
+
+            // Smooth cursor movement
+            smoothNose.x += (nosePos.x - smoothNose.x) * 0.3;
+            smoothNose.y += (nosePos.y - smoothNose.y) * 0.3;
+
+            drawCursor(smoothNose.x, smoothNose.y);
+
+            ctx.restore(); // un-mirror
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            document.getElementById("timerDisplay").style.display = 'block';
+            document.getElementById("scoreDisplay").style.display = 'block';
+            document.getElementById('welcomeContainer').style.display = 'none';
+            difficulty = document.getElementById('difficultySelect').value;
+            settings = difficultySettings[difficulty];
+
+            score = 0;
+            missed = 0;
+            totalGenerated = 0;
+            scoreText.style.display = 'none';
+            startBtn.style.display = 'none';
+            document.getElementById('difficultySelect').style.display = 'none';
+
+            gameRunning = true;
+            startTime = Date.now();
+
+            objects = Array.from({ length: settings.objectCount }, () => new FallingObject(settings));
+            requestAnimationFrame(gameLoop);
+        }
+
+
+
+        function endGame() {
+            document.getElementById("timerDisplay").style.display = 'none';
+            document.getElementById("scoreDisplay").style.display = 'none';
+            gameRunning = false;
+            startBtn.innerText = 'Joacă din nou';
+            startBtn.style.display = 'block';
+
+            console.log("Joc oprit.");
+            console.log(`Scor final: ${score}`);
+            console.log(`Total generate: ${totalGenerated}`);
+            console.log(`Ratate: ${missed}`);
+
+
+            let win = false;
+
+            // Câștigi dacă:
+            if (score >= settings.winScore + 5) win = true;
+            else if ((score >= settings.winScore) && totalGenerated >= settings.maxGenerated) win = true;
+            else if ((score >= settings.winScore) && (Date.now() - startTime) / 1000 >= 15) win = true;
+
+            if (win) {
+                scoreText.innerText = `Ai câștigat! 🎉 Scor: ${score}`;
+            } else {
+                scoreText.innerText = `Scor: ${score} / ${settings.winScore} • Ratate: ${missed}`;
+            }
+
+            document.getElementById('difficultySelect').style.display = 'block';
+            scoreText.style.display = 'block';
+        }
+
+
+
+        faceMesh.onResults(results => {
+            if (!gameRunning) return;
+            if (results.multiFaceLandmarks && results.multiFaceLandmarks[0]) {
+                const nose = results.multiFaceLandmarks[0][1];
+                // coordonate oglindite
+                nosePos.x = nose.x * canvas.width;
+                nosePos.y = nose.y * canvas.height;
+            }
+        });
+
+        camera = new Camera(videoElement, {
+            onFrame: async () => {
+                if (gameRunning) {
+                    await faceMesh.send({ image: videoElement });
+                }
+            },
+            width: 640,
+            height: 480
+        });
+        camera.start();
+
+        startBtn.addEventListener('click', startGame);
+    </script>
+</body>
+
+</html>
